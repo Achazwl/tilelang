@@ -211,6 +211,10 @@ bool IsCudaVectorizableCast(DataType from_ty, DataType target_ty) {
   if (from_ty.is_float() && from_ty.bits() == 32 && target_ty.is_bfloat16())
     return true;
 
+  // bfloat16 -> float8 (E4M3/E5M2)
+  if (from_ty.is_bfloat16() && IsCudaVectorizableFP8(target_ty))
+    return true;
+
   // float32 -> float8 (E4M3/E5M2)
   if (from_ty.is_float() && from_ty.bits() == 32 &&
       IsCudaVectorizableFP8(target_ty))

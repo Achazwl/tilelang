@@ -1473,7 +1473,8 @@ std::string CodeGenTileLangCUDA::CastFromTo(std::string value, DataType from,
     }
     os << "int)";
   }
-  if ((from.is_float16() || from.is_bfloat16()) && target.is_float8()) {
+  if ((from.is_float16() && target.is_float8()) ||
+      (from.is_bfloat16() && target.is_float8_e8m0fnu())) {
     os << "(float)";
   }
   os << value << ")";
@@ -1561,6 +1562,21 @@ void CodeGenTileLangCUDA::VisitExpr_(const CastNode *op, std::ostream &os) {
     if (lanes == 2 || lanes == 4 || lanes == 8) {
       PrintVectorizedCast("__float22bfloat162_rn", "float2", "__nv_bfloat162",
                           "", false, true);
+      return;
+    }
+  }
+
+  // Handle conversion from bfloat16 to float8 (E4M3/E5M2)
+  if (from_ty.is_bfloat16() && tl::IsCudaVectorizableFP8(target_ty)) {
+    bool target_type_is_e4m3 =
+        target_ty.is_float8_e4m3() || target_ty.is_float8_e4m3fn();
+    std::string type_suffix = target_type_is_e4m3 ? "__NV_E4M3" : "__NV_E5M2";
+
+    // Use __nv_cvt_bfloat16raw2_to_fp8x2 via helper (bfloat162 -> fp8x2)
+    if (lanes == 2 || lanes == 4 || lanes == 8) {
+      std::string extra_args = ", __NV_SATFINITE, " + type_suffix;
+      PrintVectorizedCast("__tl_cvt_bfloat162_to_fp8x2", "__nv_bfloat162",
+                          "__nv_fp8x2_storage_t", extra_args, true, true);
       return;
     }
   }
